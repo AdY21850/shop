@@ -8,6 +8,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Button;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -17,7 +18,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
 import com.bumptech.glide.Glide;
-import com.example.sweet.ui.Categories;
 import com.example.sweet.R;
 import com.example.sweet.data.model.Category;
 import com.example.sweet.data.model.HeroSection;
@@ -43,7 +43,7 @@ import retrofit2.Response;
 
 public class Admin_HomeActivity extends AppCompatActivity {
 
-    private static final String TAG = "HomeActivity";
+    private static final String TAG = "AdminHomeActivity";
 
     private ImageView profileImage, iconSettings, iconProfile;
     private EditText searchInput;
@@ -51,31 +51,29 @@ public class Admin_HomeActivity extends AppCompatActivity {
     private ViewPager2 offersViewPager;
     private TextView greetingText, seeAllBtn;
     private LinearLayout navHome, navOrders, navCart, navProfile;
+    private Button adminPanelBtn;
 
     private SessionManager sessionManager;
-
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        setContentView(R.layout.activity_home);
+        setContentView(R.layout.activity_home_admin);
+
+        Log.e("ACTIVITY_TRACE", "OPENED → Admin_HomeActivity");
 
         sessionManager = new SessionManager(this);
 
         bindViews();
         setupRecyclerViews();
         setupClicks();
+        handleAdminVisibility();
 
-        // BACKEND CALLS
         loadUserProfile();
         loadHeroSlider();
         loadCategories();
-
-        Log.d(TAG, "HomeActivity CREATED");
         loadPopularSweets();
-
-        // ❌ REMOVE loadDummyData();
     }
 
     // ===============================
@@ -95,13 +93,33 @@ public class Admin_HomeActivity extends AppCompatActivity {
         navOrders = findViewById(R.id.navOrders);
         navCart = findViewById(R.id.navCart);
         navProfile = findViewById(R.id.navProfile);
+        adminPanelBtn = findViewById(R.id.button2);
+    }
+
+    // ===============================
+    // ADMIN VISIBILITY LOGIC
+    // ===============================
+    private void handleAdminVisibility() {
+
+        String role = sessionManager.getRole();
+        Log.e("ROLE_CHECK", "Logged-in role = " + role);
+
+        if ("ADMIN".equalsIgnoreCase(role)) {
+
+            adminPanelBtn.setVisibility(Button.VISIBLE);
+
+            adminPanelBtn.setOnClickListener(v -> {
+                Log.e("ADMIN_ACTION", "Opening Admin Panel");
+                startActivity(new Intent(this, AdminPanel.class));
+            });
+
+        } else {
+            adminPanelBtn.setVisibility(Button.GONE);
+        }
     }
 
     private void setupRecyclerViews() {
         categoriesRecycler.setLayoutManager(
-                new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        );
-        popularRecycler.setLayoutManager(
                 new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         );
     }
@@ -128,47 +146,38 @@ public class Admin_HomeActivity extends AppCompatActivity {
                 startActivity(new Intent(this, Categories.class))
         );
 
-        seeAllBtn.setOnClickListener(v ->
-                startActivity(new Intent(this, SweetDescActivity.class))
+        navHome.setOnClickListener(v -> {});
+        navOrders.setOnClickListener(v ->
+                startActivity(new Intent(this, Categories.class))
         );
-
-        navHome.setOnClickListener(v -> recreate());
-        navOrders.setOnClickListener(v -> startActivity(new Intent(this, Categories.class)));
-        navCart.setOnClickListener(v -> startActivity(new Intent(this, CartActivity.class)));
-        navProfile.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+        navCart.setOnClickListener(v ->
+                startActivity(new Intent(this, CartActivity.class))
+        );
+        navProfile.setOnClickListener(v ->
+                startActivity(new Intent(this, ProfileActivity.class))
+        );
     }
 
     // ===============================
-    // PROFILE API
+    // PROFILE
     // ===============================
     private void loadUserProfile() {
 
-        Log.d(TAG, "Calling /api/profile");
-
         ProfileApi api = ApiClient.getClient(this).create(ProfileApi.class);
-        api.getProfile().enqueue(new retrofit2.Callback<User>() {
+        api.getProfile().enqueue(new Callback<User>() {
 
             @Override
-            public void onResponse(
-                    retrofit2.Call<User> call,
-                    retrofit2.Response<User> response) {
-
-                Log.d(TAG, "Profile response code: " + response.code());
+            public void onResponse(Call<User> call, Response<User> response) {
 
                 if (!response.isSuccessful() || response.body() == null) {
-                    Log.e(TAG, "Profile failed or empty");
                     greetingText.setText("Welcome 👋");
                     return;
                 }
 
                 User user = response.body();
-                Log.d(TAG, "Profile User: " + user.getEmail());
-
                 greetingText.setText("Welcome 👋, " + user.getFullName());
 
                 if (user.getProfileImageUrl() != null) {
-                    Log.d(TAG, "Profile Image URL: " + user.getProfileImageUrl());
-
                     Glide.with(Admin_HomeActivity.this)
                             .load(user.getProfileImageUrl())
                             .placeholder(R.drawable.profile1)
@@ -177,55 +186,26 @@ public class Admin_HomeActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onFailure(
-                    retrofit2.Call<User> call,
-                    Throwable t) {
-
-                Log.e(TAG, "Profile API error", t);
+            public void onFailure(Call<User> call, Throwable t) {
                 greetingText.setText("Welcome 👋");
             }
         });
     }
 
     // ===============================
-    // HERO API
+    // HERO
     // ===============================
     private void loadHeroSlider() {
 
-        Log.d(TAG, "Calling /api/hero/active");
-
         HeroApi heroApi = ApiClient.getClient(this).create(HeroApi.class);
-
-        heroApi.getActiveHeroes().enqueue(new retrofit2.Callback<List<HeroSection>>() {
+        heroApi.getActiveHeroes().enqueue(new Callback<List<HeroSection>>() {
 
             @Override
             public void onResponse(
-                    retrofit2.Call<List<HeroSection>> call,
-                    retrofit2.Response<List<HeroSection>> response) {
+                    Call<List<HeroSection>> call,
+                    Response<List<HeroSection>> response) {
 
-                Log.d(TAG, "Hero response code: " + response.code());
-
-                if (!response.isSuccessful()
-                        || response.body() == null
-                        || response.body().isEmpty()) {
-
-                    Log.e(TAG, "No active heroes found");
-                    return;
-                }
-
-                // Collect image URLs for slider
-                List<String> imageUrls = new ArrayList<>();
-
-                for (HeroSection hero : response.body()) {
-                    if (hero.getImageUrl() != null && !hero.getImageUrl().isEmpty()) {
-                        imageUrls.add(hero.getImageUrl());
-                    }
-                }
-
-                if (imageUrls.isEmpty()) {
-                    Log.e(TAG, "Hero images list is empty");
-                    return;
-                }
+                if (!response.isSuccessful() || response.body() == null) return;
 
                 OfferSliderAdapter adapter = new OfferSliderAdapter(response.body());
                 offersViewPager.setAdapter(adapter);
@@ -235,145 +215,69 @@ public class Admin_HomeActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onFailure(
-                    retrofit2.Call<List<HeroSection>> call,
-                    Throwable t) {
-
-                Log.e(TAG, "Hero API error", t);
-            }
+            public void onFailure(Call<List<HeroSection>> call, Throwable t) {}
         });
     }
 
     // ===============================
-    // CATEGORIES API
+    // CATEGORIES
     // ===============================
     private void loadCategories() {
 
-        Log.d(TAG, "Calling /api/categories");
-
         CategoriesApi api = ApiClient.getClient(this).create(CategoriesApi.class);
-        api.getAllCategories().enqueue(new retrofit2.Callback<List<Category>>() {
+        api.getAllCategories().enqueue(new Callback<List<Category>>() {
 
             @Override
             public void onResponse(
-                    retrofit2.Call<List<Category>> call,
-                    retrofit2.Response<List<Category>> response) {
+                    Call<List<Category>> call,
+                    Response<List<Category>> response) {
 
-                Log.d(TAG, "Categories response code: " + response.code());
-
-                if (!response.isSuccessful() || response.body() == null) {
-                    Log.e(TAG, "Categories empty");
-                    return;
-                }
-
-                List<Category> categories = response.body();
-                Log.d(TAG, "Categories count: " + categories.size());
+                if (!response.isSuccessful() || response.body() == null) return;
 
                 categoriesRecycler.setAdapter(
                         new CategoryAdapter(
-                                categories.stream().map(Category::getName).toList()
+                                response.body().stream().map(Category::getName).toList()
                         )
                 );
             }
 
             @Override
-            public void onFailure(
-                    retrofit2.Call<List<Category>> call,
-                    Throwable t) {
-
-                Log.e(TAG, "Categories API error", t);
-            }
+            public void onFailure(Call<List<Category>> call, Throwable t) {}
         });
     }
 
     // ===============================
-    // SAFE DUMMY DATA
+    // POPULAR SWEETS
     // ===============================
-
-//    private static final String TAG = "PopularSweets";
-
-//    private static final String TAG = "HomeActivity";
-
     private void loadPopularSweets() {
 
-        SweetApi sweetApi =
-                ApiClient.getClient(this).create(SweetApi.class);
+        SweetApi sweetApi = ApiClient.getClient(this).create(SweetApi.class);
 
-        Log.d(TAG, "Calling getPopularSweets API...");
+        sweetApi.getPopularSweets(10).enqueue(new Callback<List<Sweet>>() {
 
-        sweetApi.getPopularSweets(10)
-                .enqueue(new Callback<List<Sweet>>() {
+            @Override
+            public void onResponse(
+                    Call<List<Sweet>> call,
+                    Response<List<Sweet>> response) {
 
-                    @Override
-                    public void onResponse(
-                            Call<List<Sweet>> call,
-                            Response<List<Sweet>> response
-                    ) {
+                if (!response.isSuccessful() || response.body() == null) return;
 
-                        Log.d(TAG, "Response code: " + response.code());
+                popularRecycler.setLayoutManager(
+                        new GridLayoutManager(
+                                Admin_HomeActivity.this,
+                                2,
+                                RecyclerView.VERTICAL,
+                                false
+                        )
+                );
 
-                        if (!response.isSuccessful()) {
-                            Log.e(TAG, "API failed: " + response.errorBody());
-                            return;
-                        }
+                popularRecycler.setAdapter(
+                        new PopularSweetAdapter(response.body())
+                );
+            }
 
-                        if (response.body() == null) {
-                            Log.e(TAG, "Response body is NULL");
-                            return;
-                        }
-
-                        if (response.body().isEmpty()) {
-                            Log.w(TAG, "Popular sweets list is EMPTY");
-                            return;
-                        }
-
-                        // 🔥 LOG EACH SWEET
-                        for (Sweet sweet : response.body()) {
-                            Log.d(TAG,
-                                    "Sweet → id=" + sweet.getId()
-                                            + ", name=" + sweet.getName()
-                                            + ", price=" + sweet.getPrice()
-                                            + ", image=" + sweet.getImageUrl()
-                            );
-                        }
-
-                        PopularSweetAdapter adapter =
-                                new PopularSweetAdapter(response.body());
-
-                        popularRecycler.setLayoutManager(
-                                new GridLayoutManager(
-                                        Admin_HomeActivity.this,
-                                        2, // 👈 TWO ITEMS SIDE BY SIDE
-                                        RecyclerView.VERTICAL, // 👈 SCROLL TOP → BOTTOM
-                                        false
-                                )
-                        );
-
-
-                        popularRecycler.setAdapter(adapter);
-
-                        Log.d(TAG, "Popular sweets adapter attached successfully");
-                    }
-
-                    @Override
-                    public void onFailure(
-                            Call<List<Sweet>> call,
-                            Throwable t
-                    ) {
-                        Log.e(TAG, "API call failed", t);
-                    }
-                });
+            @Override
+            public void onFailure(Call<List<Sweet>> call, Throwable t) {}
+        });
     }
-
-
-
-
-//    private void loadDummyData() {
-//
-//        popularRecycler.setAdapter(
-//                new PopularSweetAdapter(
-//                        List.of()
-//                )
-//        );
-//    }
 }

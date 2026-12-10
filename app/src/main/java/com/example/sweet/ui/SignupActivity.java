@@ -223,7 +223,7 @@ public class SignupActivity extends AppCompatActivity {
         if ("ADMIN".equalsIgnoreCase(role)) {
             startActivity(new Intent(this, Admin_HomeActivity.class));
         } else {
-            startActivity(new Intent(this, HomeActivity.class));
+            startActivity(new Intent(this, Admin_HomeActivity.class));
         }
         finish();
     }

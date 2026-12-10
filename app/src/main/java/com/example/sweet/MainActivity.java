@@ -2,12 +2,13 @@ package com.example.sweet;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.Button;
+import android.util.Log;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.example.sweet.R;
+import com.example.sweet.ui.Admin_HomeActivity;
 import com.example.sweet.ui.LoginActivity;
+import com.example.sweet.utils.SessionManager;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -16,14 +17,20 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // Get reference to Get Started button
-        Button getStartedBtn = findViewById(R.id.button);
+        SessionManager sessionManager = new SessionManager(this);
 
-        // On button click -> Open LoginActivity
-        getStartedBtn.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, LoginActivity.class);
-            startActivity(intent);
-            finish(); // Optional: prevents returning to splash screen
-        });
+        String token = sessionManager.getToken();
+        String role = sessionManager.getRole();
+
+        Log.e("SPLASH_CHECK", "Token = " + token);
+        Log.e("SPLASH_CHECK", "Role = " + role);
+
+        if (token != null) {
+            startActivity(new Intent(this, Admin_HomeActivity.class));
+        } else {
+            startActivity(new Intent(this, LoginActivity.class));
+        }
+
+        finish();
     }
 }

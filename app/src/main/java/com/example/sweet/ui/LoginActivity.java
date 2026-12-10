@@ -53,7 +53,7 @@ public class LoginActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_login);
 
-        // Views
+        // ================= BIND VIEWS =================
         email = findViewById(R.id.email);
         password = findViewById(R.id.password);
         loginButton = findViewById(R.id.loginButton);
@@ -63,40 +63,43 @@ public class LoginActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
         loginUseCase = new LoginUseCase(this);
 
-        // Auto-login if session exists
-        autoLoginCheck();
-
         loginButton.setOnClickListener(v -> handleLogin());
 
         observeLoginResult();
-
         setupSignupClickableText(signupText);
 
-        // Insets
+        // ================= INSETS =================
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
 
-        // Google Sign-In Setup
-        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestIdToken(getString(R.string.default_web_client_id))
-                .requestEmail()
-                .build();
+        // ================= GOOGLE SIGN-IN =================
+        GoogleSignInOptions gso =
+                new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                        .requestIdToken(getString(R.string.default_web_client_id))
+                        .requestEmail()
+                        .build();
 
         googleSignInClient = GoogleSignIn.getClient(this, gso);
 
+        // 🔥 FORCE ACCOUNT CHOOSER EVERY TIME
         googleLogin.setOnClickListener(v -> {
-            Log.d(TAG, "Google login clicked");
-            Intent signInIntent = googleSignInClient.getSignInIntent();
-            startActivityForResult(signInIntent, RC_SIGN_IN);
+            Log.d(TAG, "Google login clicked – forcing chooser");
+
+            googleSignInClient.signOut().addOnCompleteListener(task -> {
+                googleSignInClient.revokeAccess().addOnCompleteListener(task2 -> {
+                    Intent signInIntent = googleSignInClient.getSignInIntent();
+                    startActivityForResult(signInIntent, RC_SIGN_IN);
+                });
+            });
         });
     }
 
     // ================= NORMAL LOGIN =================
-
     private void handleLogin() {
+
         String emailText = email.getText().toString().trim();
         String passwordText = password.getText().toString().trim();
 
@@ -111,97 +114,86 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void observeLoginResult() {
+
         loginUseCase.loginResult.observe(this, response -> {
 
             Log.d(TAG, "Backend Response: " + response);
 
             if (response == null) {
-                Log.e(TAG, "Response NULL from backend");
                 Toast.makeText(this, "Server error. Try again.", Toast.LENGTH_SHORT).show();
                 return;
             }
 
             if (response.success) {
 
-                Log.d(TAG, "Login Success | Role: " + response.user.getRole());
+                Log.e("LOGIN_SUCCESS", "Role from backend = " + response.user.getRole());
 
-                sessionManager.saveSession(response.token, response.user.getRole());
+                sessionManager.clearSession();
+                sessionManager.saveSession(
+                        response.token,
+                        response.user.getRole()
+                );
 
-                redirectByRole(response.user.getRole());
+                // ✅ SINGLE HOME FOR ALL USERS
+                startActivity(new Intent(LoginActivity.this, Admin_HomeActivity.class));
+                finish();
 
             } else {
-                Log.e(TAG, "Login Failed: " + response.message);
-                Toast.makeText(this,
-                        response.message != null ? response.message : "Invalid email or password",
-                        Toast.LENGTH_SHORT).show();
+                Toast.makeText(
+                        this,
+                        response.message != null
+                                ? response.message
+                                : "Invalid email or password",
+                        Toast.LENGTH_SHORT
+                ).show();
             }
         });
     }
 
     // ================= GOOGLE LOGIN =================
-
     private void sendGoogleTokenToBackend(String token) {
 
-        Log.d(TAG, "Google Token Sent to Backend");
-
         GoogleLoginUseCase googleLoginUseCase = new GoogleLoginUseCase(this);
-
-        // false = LOGIN mode
         googleLoginUseCase.execute(token, false);
 
         googleLoginUseCase.loginResult.observe(this, response -> {
 
-            Log.d(TAG, "Google Backend Response: " + response);
-
-            if (response == null) {
-                Log.e(TAG, "Google backend returned NULL");
+            if (response == null || !response.success) {
                 Toast.makeText(this, "Google login failed", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            if (response.success) {
+            sessionManager.clearSession();
+            sessionManager.saveSession(
+                    response.token,
+                    response.user.getRole()
+            );
 
-                sessionManager.saveSession(response.token, response.user.getRole());
-
-                redirectByRole(response.user.getRole());
-
-            } else {
-                Log.e(TAG, "Google login error: " + response.message);
-                Toast.makeText(this,
-                        response.message != null ? response.message : "Google login failed",
-                        Toast.LENGTH_SHORT).show();
-            }
+            // ✅ SINGLE HOME FOR ALL USERS
+            startActivity(new Intent(LoginActivity.this, Admin_HomeActivity.class));
+            finish();
         });
     }
 
     // ================= GOOGLE RESULT =================
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == RC_SIGN_IN) {
-            Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+
+            Task<GoogleSignInAccount> task =
+                    GoogleSignIn.getSignedInAccountFromIntent(data);
 
             try {
                 GoogleSignInAccount account = task.getResult(ApiException.class);
 
-                if (account == null) {
-                    Toast.makeText(this, "Google account null", Toast.LENGTH_SHORT).show();
+                if (account == null || account.getIdToken() == null) {
+                    Toast.makeText(this, "Google Sign-In Failed", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
-                String idToken = account.getIdToken();
-
-                if (idToken == null) {
-                    Log.e(TAG, "Google ID Token NULL — SHA1 issue");
-                    Toast.makeText(this, "Google Token NULL — Fix Firebase SHA1", Toast.LENGTH_LONG).show();
-                    return;
-                }
-
-                Log.d(TAG, "Google SignIn Success");
-
-                sendGoogleTokenToBackend(idToken);
+                sendGoogleTokenToBackend(account.getIdToken());
 
             } catch (ApiException e) {
                 Log.e(TAG, "Google Sign-In Failed", e);
@@ -210,43 +202,16 @@ public class LoginActivity extends AppCompatActivity {
         }
     }
 
-    // ================= AUTO LOGIN =================
-
-    private void autoLoginCheck() {
-        if (sessionManager.getToken() != null) {
-
-            Log.d(TAG, "Auto login success | Role: " + sessionManager.getRole());
-
-            redirectByRole(sessionManager.getRole());
-
-            finish();
-        }
-    }
-
-    // ================= ROLE REDIRECT =================
-
-    private void redirectByRole(String role) {
-
-        if ("ADMIN".equalsIgnoreCase(role)) {
-            startActivity(new Intent(this, Admin_HomeActivity.class));
-        } else {
-            startActivity(new Intent(this, HomeActivity.class));
-        }
-
-        finish();
-    }
-
     // ================= SIGNUP CLICKABLE TEXT =================
-
     private void setupSignupClickableText(TextView signupText) {
 
         String text = "Don’t have an account? Sign Up";
         SpannableString spannableString = new SpannableString(text);
 
-        int signUpStart = text.indexOf("Sign Up");
-        int signUpEnd = signUpStart + "Sign Up".length();
+        int start = text.indexOf("Sign Up");
+        int end = start + "Sign Up".length();
 
-        ClickableSpan signUpClickable = new ClickableSpan() {
+        ClickableSpan clickableSpan = new ClickableSpan() {
             @Override
             public void onClick(View widget) {
                 startActivity(new Intent(LoginActivity.this, SignupActivity.class));
@@ -259,7 +224,12 @@ public class LoginActivity extends AppCompatActivity {
             }
         };
 
-        spannableString.setSpan(signUpClickable, signUpStart, signUpEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        spannableString.setSpan(
+                clickableSpan,
+                start,
+                end,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        );
 
         signupText.setText(spannableString);
         signupText.setMovementMethod(LinkMovementMethod.getInstance());

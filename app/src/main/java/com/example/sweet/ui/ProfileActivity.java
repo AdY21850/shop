@@ -145,7 +145,7 @@ public class ProfileActivity extends AppCompatActivity {
     private void setupBottomNav() {
 
         navHome.setOnClickListener(v ->
-                startActivity(new Intent(this, HomeActivity.class)));
+                startActivity(new Intent(this, Admin_HomeActivity.class)));
 
         navOrders.setOnClickListener(v ->
                 Toast.makeText(this, "Orders coming soon", Toast.LENGTH_SHORT).show());
